@@ -21,7 +21,7 @@ class App {
         this.app.use(bodyParser.urlencoded({ extended: false }));
         
         this.app.get('/', (req, res) => {
-            res.sendFile(__dirname + '/public/', 'index.html');
+            res.sendFile(path.join(__dirname, 'public', 'index.html'));
         });
         this.app.use('/', <RequestHandler>express.static(__dirname + '/public'));
     }
