@@ -1,4 +1,5 @@
 import express, { RequestHandler } from "express";
+import compression from "compression";
 var path = require('path');
 import * as bodyParser from "body-parser";
 import { GlobalRoutes } from "./routes/global";
@@ -17,13 +18,17 @@ class App {
     }
 
     private config(): void{
+        this.app.use(compression());
         this.app.use(bodyParser.json());
         this.app.use(bodyParser.urlencoded({ extended: false }));
         
         this.app.get('/', (req, res) => {
             res.sendFile(path.join(__dirname, 'public', 'index.html'));
         });
-        this.app.use('/', <RequestHandler>express.static(__dirname + '/public'));
+        this.app.use('/', <RequestHandler>express.static(__dirname + '/public', {
+            maxAge: '1m',
+            immutable: true
+        }));
     }
 
     private dirSetup(): void{
