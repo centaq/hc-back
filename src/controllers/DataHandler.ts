@@ -42,8 +42,7 @@ export class DataHandler {
         param.push(req.value);
         
         let tmp : any = await SQLHelper.executeQuery('INSERT INTO action_queue (user, timestamp, floor, room, sensor, cmd, value) VALUES (?,NOW(),?,?,?,?,?)', param);
-        var id = tmp.insertId;
-        await PLCNotifier.notify(id);
+        void PLCNotifier.notify(tmp.insertId);
     }
 
     public static parseRequest(request: any): IRequestSchema {
