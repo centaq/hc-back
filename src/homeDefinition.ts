@@ -267,7 +267,8 @@ export class homeDefinition {
             0: { //swiateczne
                 0: 'outputs_13 & (1 << 0) != 0', // w podbitce
                 1: 'outputs_15 & (1 << 5) != 0', // gniazdko na terenie
-                2: 'outputs_14 & (1 << 2) != 0' // choinka w domu
+                2: 'outputs_14 & (1 << 2) != 0', // choinka w domu
+                3: 'outputs_15 & (1 << 7) != 0' // choinka duża przy siatce
             }
         }
     }
