@@ -25,7 +25,7 @@ export class QueryHelper {
         return 'SELECT ' + query + ' FROM ' + homeDefinition.stateTable + ' ORDER BY ID DESC LIMIT 1';
     }
 
-    public static buildSensorAggrSql(schema: IAggregationsSchema): any {
+    public static buildSensorAggrSql(schema: IAggregationsSchema): Record<string, string> {
         let query: { [key: string]: string } = {};
         for(let key in schema) {
             if (query[schema[key].selector] == undefined) 

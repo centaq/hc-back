@@ -36,11 +36,29 @@ export class APIRoutes {
         });
 
         app.route('/api/data').get(async(req: Request, res: Response) => {
-            const data = JSON.parse(<string>req.query.data);
-            let schemaBase = FileStorage.read('tokens', data.token);
-            DataHandler.retrieve(schemaBase, data.stats, (result: any) => {
-                res.status(200).send({params: data.token, value: result, date: Date.now()});
-            });
+            let data: { token: string; includeAverages?: boolean } | null;
+            try {
+                data = JSON.parse(<string>req.query.data);
+            } catch {
+                res.status(400).send({ error: 'Invalid dashboard request' });
+                return;
+            }
+            if (typeof data?.token !== 'string' || !data.token) {
+                res.status(400).send({ error: 'Missing dashboard token' });
+                return;
+            }
+            try {
+                const schemaBase = FileStorage.read('tokens', data.token);
+                if (!schemaBase) {
+                    res.status(404).send({ error: 'Dashboard token not found' });
+                    return;
+                }
+                const result = await DataHandler.retrieve(schemaBase, data.includeAverages !== false);
+                res.status(200).send({ params: data.token, ...result, date: Date.now() });
+            } catch (error) {
+                console.error('Dashboard read failed', (error as Error).message);
+                res.status(503).send({ error: 'Dashboard data unavailable' });
+            }
         });
 
         app.route('/api/action').post(async(req: Request, res: Response) => {

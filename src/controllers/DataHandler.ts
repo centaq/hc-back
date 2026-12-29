@@ -1,19 +1,18 @@
-import { ISensorsSchema, ISensorSchema, IRequestSchema } from '../interfaces/IGlobal';
-import { homeDefinition } from '../homeDefinition';
+import { IRequestSchema } from '../interfaces/IGlobal';
 import { PLCNotifier } from './PLCNotifier';
 import { QueryHelper } from '../helpers/QueryHelper';
 import { SQLHelper } from '../helpers/SQLHelper';
 
 export class DataHandler {
 
-    public static async retrieve(req: any, stats: boolean, callback: (data: any) => void) {
-        let schema: IRequestSchema = this.parseRequest(req);
-        let data = await this.retrieveData(schema, stats).catch((reason: any) => {
-            console.log('err');
-            console.log(reason);
-        });
-        let result = this.prepareResult(req, data);
-        callback(result);
+    public static async retrieve(req: any, includeAverages = true) {
+        const schema = this.parseRequest(req);
+        const averagesPending = !includeAverages && Object.keys(schema.aggr).length > 0;
+        if (averagesPending) {
+            schema.aggr = {};
+        }
+        const data = await this.retrieveData(schema);
+        return { value: this.prepareResult(req, data, averagesPending), averagesPending };
     }
 
     public static async insertAction(user: string, req: IStateChange) {
@@ -54,7 +53,6 @@ export class DataHandler {
 
         for(let ctrlUid in request) {
             const ctrl = request[ctrlUid];
-            let tmp : any = {};
             for(let sensorId in ctrl.sensors) {
                 const sensor = ctrl.sensors[sensorId];
                 if (sensorId.startsWith("c.")) {
@@ -77,25 +75,17 @@ export class DataHandler {
         return schema;
     }
 
-    private static prepareResult(request: any, data: any): any {
-        let result: any = {};
-        for(let ctrlUid in request) {
-            const ctrl = request[ctrlUid];
-            let tmp : any = {};
-            for(let sensor in ctrl.sensors) {
-                let d = Math.round(Math.random() * 1000) / 10;
-                let stats;
-                if (data !== undefined) {
-                    d = data[sensor].data;
-                    stats = data[sensor].stats[ctrlUid];
+    private static prepareResult(request: any, data: Record<string, unknown>, averagesPending: boolean) {
+        const result: Record<string, unknown> = { date: data.date ?? null };
+        for (const ctrlUid of Object.keys(request)) {
+            const sensors: Record<string, { data: unknown }> = {};
+            for (const sensor of Object.keys(request[ctrlUid].sensors)) {
+                if (!averagesPending || !sensor.startsWith('avg.cd.')) {
+                    sensors[sensor] = { data: data[sensor] };
                 }
-                tmp[sensor] = { data: d, stats: stats };
             }
-            result[ctrlUid] = {
-                sensors: tmp
-            }
+            result[ctrlUid] = { sensors };
         }
-        result['date'] = data['date'].data;
         return result;
     }
 
@@ -107,59 +97,26 @@ export class DataHandler {
         return {data: tmp, guid: param.guid};
     }
 
-    private static async retrieveData(schema: IRequestSchema, stats: boolean) {
-        let data: any = {};
-        if (Object.keys(schema.state).length == 0 && Object.keys(schema.conf).length == 0) {
-            return data;
-        }
-        let conn = SQLHelper.create();
-        await SQLHelper.connect(conn);
-        if (Object.keys(schema.state).length> 0) {
-            let tmp: any = (<any>(await SQLHelper.query(conn, QueryHelper.buildSensorStateSql(schema.state))))[0];
-            for(let index in tmp) {
-                let d = tmp[index];
-                data[index] = { data: d, stats: {}};
-            }
+    private static async retrieveData(schema: IRequestSchema) {
+        const queries: string[] = [];
+        if (Object.keys(schema.state).length > 0) {
+            queries.push(QueryHelper.buildSensorStateSql(schema.state));
         }
         if (schema.conf.length > 0) {
-            let tmp : any = (<any>(await SQLHelper.query(conn, QueryHelper.buildSensorConfSql(schema.conf))))[0];
-            for(let index in tmp) {
-                let d = tmp[index];
-                data[index] = { data: d, stats: {}};
-            }
+            queries.push(QueryHelper.buildSensorConfSql(schema.conf));
         }
-        if (Object.keys(schema.aggr).length > 0) {
-            const queries = QueryHelper.buildSensorAggrSql(schema.aggr);
-            for (let q in queries) {
-                let tmp : any = (<any>(await SQLHelper.query(conn, queries[q])))[0];
-                for(let index in tmp) {
-                    let d = tmp[index];
-                    data[index] = { data: d, stats: {}};
-                }
+        queries.push(...Object.values(QueryHelper.buildSensorAggrSql(schema.aggr)));
+
+        const data: Record<string, unknown> = {};
+        for (const query of queries) {
+            const [row] = await SQLHelper.executeQuery<Record<string, unknown>[]>(query, undefined, 30000);
+            if (!row) {
+                throw new Error('Dashboard query returned no rows');
             }
+            Object.assign(data, row);
         }
-        if (stats && false) {
-            for(let sensor in schema) {
-                for(let index in schema.state[sensor]) {
-                    const stat = schema.state[sensor][index];
-                    data[sensor].stats[index] = 
-                        this.parseStats(await SQLHelper.query(conn, QueryHelper.buildStatSql(sensor, stat)));;
-                }
-            }
-        }
-        await SQLHelper.end(conn);
-        conn.destroy();
         return data;
     }
-
-    private static parseStats(data: any): any {
-        let res: any = [];
-        for(let rec of data) {
-            res.push(rec['val']);
-        }
-        return res;
-    }
-
 }
 
 export interface IStateChange {
